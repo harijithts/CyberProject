@@ -2,6 +2,26 @@
   import { preventDefault } from "svelte/legacy";
 
   import { onMount } from "svelte";
+  import Inspector from "./Inspector.svelte";
+  let packets = $state([]);
+  let dark = $state(matchMedia("(prefers-color-scheme: dark)").matches);
+  try {
+    const saved = localStorage.getItem("relay-theme");
+    if (saved) dark = saved === "dark";
+  } catch {
+    /* Storage may be disabled. */
+  }
+  $effect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  });
+  function toggleTheme() {
+    dark = !dark;
+    try {
+      localStorage.setItem("relay-theme", dark ? "dark" : "light");
+    } catch {
+      /* Session only. */
+    }
+  }
   let signup = $state(true),
     name = $state(""),
     password = $state(""),
@@ -28,16 +48,30 @@
     }
   }
   async function call(path, body) {
-    const response = await fetch(
-      "/api/" + path,
-      body
-        ? {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          }
-        : {},
-    );
+    const url = "/api/" + path;
+    const method = body ? "POST" : "GET";
+    const wire = JSON.stringify(body);
+    packets.push({
+      url,
+      method,
+      request: wire,
+      status: "Pending",
+      response: null,
+    });
+    const packet = packets.at(-1);
+    let response;
+    try {
+      response = await fetch(url, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: wire,
+      });
+      packet.status = response.status;
+      packet.response = await response.text();
+    } catch (e) {
+      packet.status = "Network error";
+      throw e;
+    }
     if (!response.ok)
       throw new Error(
         {
@@ -47,7 +81,7 @@
         }[response.status] ||
           "Request failed. Check the local server and retry.",
       );
-    if (response.status !== 204) return response.json();
+    if (response.status !== 204) return JSON.parse(packet.response);
   }
   function compute(worker, ...args) {
     return new Promise((resolve, reject) => {
@@ -71,6 +105,7 @@
     password = message = error = "";
     show = false;
     events = [];
+    packets = [];
   }
   async function session() {
     user = await call("session");
@@ -90,6 +125,7 @@
     if (busy) return;
     busy = true;
     events = [];
+    packets = [];
     error = message = "";
     enrolling = signup;
     let worker;
@@ -134,9 +170,12 @@
   async function logout() {
     busy = true;
     try {
+      packets = [];
       await call("logout", {});
       user = null;
+      const signedOut = packets;
       switchMode(false);
+      packets = signedOut;
       message = "Signed out.";
     } catch (e) {
       error = e.message;
@@ -151,7 +190,16 @@
     <svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true">
       <path d="M2 22L14 6h10L12 22zM14 26L26 10h9L23 26z" fill="#5942da" />
     </svg>Relay
-  </strong> SPAKE2+ lab
+  </strong>
+  SPAKE2+ lab
+  <button
+    class="theme"
+    onclick={toggleTheme}
+    aria-label="Dark mode"
+    aria-pressed={dark}
+  >
+    {dark ? "☀ Light" : "☾ Dark"}
+  </button>
 </header>
 <main>
   <section>
@@ -220,9 +268,66 @@
     {/key}
   </aside>
 </main>
+<Inspector {packets} {busy} clear={() => (packets = [])} />
 <footer>Local demo · Accounts reset when the server restarts.</footer>
 
 <style>
+  .theme {
+    margin-left: auto;
+    padding: 7px 12px;
+    border-radius: 20px;
+    border: 1px solid #928ab6;
+    white-space: nowrap;
+    color: inherit;
+    box-shadow: none !important;
+  }
+  header {
+    flex-wrap: wrap;
+  }
+  :global(html.dark) {
+    color-scheme: dark;
+  }
+  :global(html.dark body) {
+    background: #12121f;
+    color: #f4f1ff;
+  }
+  :global(.dark) main {
+    background: #202034;
+  }
+  :global(.dark) aside {
+    background: #292356;
+  }
+  :global(.dark) strong {
+    color: #f4f1ff;
+  }
+  :global(.dark) :is(header, footer, p, button:not(.primary)) {
+    color: #cbc7e0;
+  }
+  :global(.dark) nav {
+    border-color: #504d69;
+  }
+  :global(.dark) input {
+    background: #151525;
+    color: #fff;
+    border-color: #66617e;
+  }
+  :global(.dark) input::placeholder {
+    color: #aaa7c0;
+  }
+  :global(.dark) nav button[aria-pressed="true"],
+  :global(.dark) .pw button {
+    color: #b8aaff;
+  }
+  :global(.dark) p[role] {
+    color: #85efdb;
+  }
+  :global(.dark) p.failure {
+    color: #ffb6b9;
+  }
+  :global(.dark) header path {
+    fill: #b8aaff;
+  }
+
   :global(body) {
     margin: 0;
     background: #f5f5fb;
@@ -292,7 +397,7 @@
   button:disabled {
     cursor: wait;
   }
-  button[aria-pressed="true"] {
+  nav button[aria-pressed="true"] {
     color: #5942da;
     box-shadow: 0 2px #5942da;
   }

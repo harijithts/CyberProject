@@ -54,3 +54,9 @@ Read down the browser and Gin lifelines. A short loop is local computation; pair
 - `timed` measures each operation with `performance.now()` and records only status and elapsed milliseconds. The total sums the phases, including worker startup and HTTP processing, not separate server CPU or one-way network times.
 - `ms` formats elapsed time for display.
 - `replay` highlights recorded steps at 1.4 seconds each without repeating authentication or sending requests. `stop` clears playback on cancellation, completion or component destruction. Reduced-motion preferences disable moving beams.
+
+## Theme and HTTP inspection
+
+`toggleTheme` switches the system-derived default and saves only the theme preference in local storage. Expand **HTTP inspector** below the diagram to see the method, endpoint, status, and formatted request and response bodies for the current attempt. The initial session check can return 401 before sign-in; this is expected.
+
+`call` captures API JSON in page memory. `size` counts original UTF-8 body bytes; `display` formats JSON and masks the registration record, exchange ID and confirmation values by default. **Reveal sensitive fields** is for private demonstrations with disposable credentials only. Closing the inspector masks them again. **Clear trace**, switching modes, signing out, starting another attempt or reloading discards the prior capture. This is not a network sniffer: headers, cookies, passwords and worker messages are not captured.
