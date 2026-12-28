@@ -9,23 +9,24 @@
     user = $state(null),
     message = $state(""),
     error = $state(""),
-    done = $state(0),
+    events = $state([]),
     show = $state(false);
+  let open = $state(false);
   let enrolling = $state(true);
-  let steps = $derived(
-    enrolling
-      ? [
-          "Derive secrets in this browser",
-          "Send salt and registration record",
-          "Store verifier on server",
-        ]
-      : [
-          "Receive salt and public point",
-          "Send browser message U",
-          "Verify server response V and K1",
-          "Confirm K2 and open session",
-        ],
-  );
+  import Timing from "./Timing.svelte";
+  async function timed(operation) {
+    const start = performance.now();
+    const index = events.length;
+    events.push({ state: "running" });
+    try {
+      const result = await operation();
+      events[index] = { state: "complete", ms: performance.now() - start };
+      return result;
+    } catch (e) {
+      events[index] = { state: "failed", ms: performance.now() - start };
+      throw e;
+    }
+  }
   async function call(path, body) {
     const response = await fetch(
       "/api/" + path,
@@ -69,7 +70,7 @@
     signup = enrolling = value;
     password = message = error = "";
     show = false;
-    done = 0;
+    events = [];
   }
   async function session() {
     user = await call("session");
@@ -88,35 +89,38 @@
   async function authenticate() {
     if (busy) return;
     busy = true;
-    done = 0;
+    events = [];
     error = message = "";
     enrolling = signup;
     let worker;
     try {
       worker = new Worker("/worker.js");
       if (signup) {
-        const salt = btoa(
-          String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
-        );
-        const record = await compute(worker, "register", name, password, salt);
-        done = 1;
-        const request = call("register", { name, salt, record });
-        done = 2;
-        await request;
-        done = 3;
+        const { salt, record } = await timed(async () => {
+          const salt = btoa(
+            String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
+          );
+          const record = await compute(
+            worker,
+            "register",
+            name,
+            password,
+            salt,
+          );
+          return { salt, record };
+        });
+        await timed(() => call("register", { name, salt, record }));
         signup = false;
         message = "Account created. Enter your password again to sign in.";
       } else {
-        const { salt, a } = await call("parameters", { name });
-        done = 1;
-        const u = await compute(worker, "login", name, password, salt, a);
-        const { id, v, k1 } = await call("start", { name, u });
-        done = 2;
-        const k2 = await compute(worker, "confirm", v, k1);
-        done = 3;
-        await call("finish", { id, k2 });
-        done = 4;
-        await session();
+        const { salt, a } = await timed(() => call("parameters", { name }));
+        const u = await timed(() =>
+          compute(worker, "login", name, password, salt, a),
+        );
+        const { id, v, k1 } = await timed(() => call("start", { name, u }));
+        const k2 = await timed(() => compute(worker, "confirm", v, k1));
+        await timed(() => call("finish", { id, k2 }));
+        await timed(session);
       }
     } catch (e) {
       error = e.message;
@@ -211,42 +215,9 @@
     <p role="status" class={error ? "failure" : ""}>{error || message}</p>
   </section>
   <aside>
-    <h2>{enrolling ? "Registration" : "Authentication"} trace</h2>
-    <svg
-      viewBox="0 0 360 126"
-      aria-label="Browser and server exchange"
-      role="img"
-    >
-      <g fill="none" stroke-width="1.4">
-        {#each Array(21) as _, i}<path
-            stroke={i < 10 ? "#b4a7ff" : "#74e1d3"}
-            d={`M45 62 C115 ${-65 + i * 10} 245 ${189 - i * 10} 315 62`}
-          />{/each}
-      </g>
-      {#each [45, 315] as x}<circle
-          cx={x}
-          cy="62"
-          r="33"
-          fill="#302764"
-          stroke="#aaa1ef"
-        />{/each}
-      <path
-        d="M31 51h28v22H31zM31 57h28M302 50h26v10h-26zM302 64h26v10h-26zM306 55h4M306 69h4"
-        fill="none"
-        stroke="white"
-        stroke-width="2"
-      />
-      <g fill="white" text-anchor="middle" font-size="13">
-        <text x="45" y="118">Browser</text><text x="315" y="118">
-          Gin server
-        </text>
-      </g>
-    </svg>
-    <ol aria-live="polite">
-      {#each steps as step, i}<li class={done > i ? "complete" : ""}>
-          <span>{done > i ? "✓" : i + 1}</span>{step}
-        </li>{/each}
-    </ol>
+    {#key events}
+      <Timing bind:open {events} {enrolling} />
+    {/key}
   </aside>
 </main>
 <footer>Local demo · Accounts reset when the server restarts.</footer>
@@ -268,7 +239,6 @@
   }
   header,
   strong,
-  li,
   nav {
     display: flex;
     align-items: center;
@@ -297,6 +267,8 @@
     padding: clamp(26px, 5vw, 64px);
   }
   aside {
+    min-width: 0;
+    padding: clamp(20px, 3vw, 38px);
     background: #302764;
     color: white;
   }
@@ -379,37 +351,6 @@
   }
   p.failure {
     color: #a12938;
-  }
-  h2 {
-    font-size: 24px;
-    letter-spacing: -0.6px;
-    margin: 0 0 30px;
-  }
-  aside svg {
-    width: 100%;
-  }
-  ol {
-    padding: 0;
-    margin: 32px 0 0;
-  }
-  li {
-    margin: 17px 0;
-    color: #e4dffa;
-    font-size: 15px;
-  }
-  span {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border: 1px solid #968ecd;
-    border-radius: 50%;
-    flex-shrink: 0;
-    font-size: 13px;
-  }
-  .complete span {
-    background: #74e1d3;
-    color: #201b40;
   }
   footer {
     margin: 22px auto;

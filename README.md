@@ -46,3 +46,11 @@ Open http://127.0.0.1:8080, create an account, then sign in. Refresh to read the
 Binary fields use standard padded Base64 in JSON. Registration sends a fresh browser salt and sensitive record, not a password. Login sends only the name, public messages, exchange ID and confirmations. The cookie is independent of the protocol key. This is not HTTP Basic or a custom Authorization scheme.
 
 Local HTTP is for loopback only. Real deployment requires authenticated HTTPS for code delivery, registration and session protection, Secure cookies, trusted origin configuration, reviewed protocol and storage, and per-user abuse controls. Account existence is visible; limits are process-wide. No persistence or recovery.
+
+## Timing diagram
+
+Read down the browser and Gin lifelines. A short loop is local computation; paired arrows represent one HTTP round trip. Expand **Algorithm log** to see the supplied variant’s formulas, phase status and timings. A failed step stops the trace. The registration result stays visible until you begin verification or change modes.
+
+- `timed` measures each operation with `performance.now()` and records only status and elapsed milliseconds. The total sums the phases, including worker startup and HTTP processing, not separate server CPU or one-way network times.
+- `ms` formats elapsed time for display.
+- `replay` highlights recorded steps at 1.4 seconds each without repeating authentication or sending requests. `stop` clears playback on cancellation, completion or component destruction. Reduced-motion preferences disable moving beams.
