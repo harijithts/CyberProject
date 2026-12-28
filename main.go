@@ -17,6 +17,9 @@ import (
 const address = "127.0.0.1:8080"
 const cookie = "relay"
 const lifetime = 900
+const siteOrigin = "https://cyberproject.0003600.xyz"
+const localOrigin = "http://127.0.0.1:8080"
+const backendHost = "cyberprojectbackend.0003600.xyz"
 
 var public = p.DerivePublicParameter()
 var pool = sync.Pool{New: func() any { return new(edwards25519.Point) }}
@@ -61,7 +64,7 @@ func guard(c *gin.Context) {
 	}
 	var r request
 	if c.Request.Method == "POST" {
-		if c.GetHeader("Origin") != "http://"+address || c.ContentType() != "application/json" {
+		if (c.GetHeader("Origin") != siteOrigin && c.GetHeader("Origin") != localOrigin) || c.ContentType() != "application/json" {
 			c.AbortWithStatus(403)
 			return
 		}
@@ -130,7 +133,7 @@ func finish(c *gin.Context) {
 	id := rand.Text()
 	sessions[id] = ticket{t.name, time.Now().Add(lifetime * time.Second), nil}
 	c.SetSameSite(http.SameSiteStrictMode)
-	c.SetCookie(cookie, id, lifetime, "/", "", false, true)
+	c.SetCookie(cookie, id, lifetime, "/", "", c.Request.Host != address, true)
 	c.Status(204)
 }
 func session(c *gin.Context) {
@@ -146,25 +149,43 @@ func logout(c *gin.Context) {
 	id, _ := c.Cookie(cookie)
 	delete(sessions, id)
 	c.SetSameSite(http.SameSiteStrictMode)
-	c.SetCookie(cookie, "", -1, "/", "", false, true)
+	c.SetCookie(cookie, "", -1, "/", "", c.Request.Host != address, true)
 	c.Status(204)
 }
 func main() {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery(), func(c *gin.Context) {
-		if c.Request.Host != address {
+		if c.Request.Host != address && c.Request.Host != "cyberproject.0003600.xyz" && c.Request.Host != backendHost {
 			c.AbortWithStatus(403)
 			return
 		}
 		c.Header("X-Content-Type-Options", "nosniff")
-		c.Header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		c.Header("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://"+backendHost+"; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		if origin := c.GetHeader("Origin"); origin == siteOrigin || origin == localOrigin {
+			c.Header("Access-Control-Allow-Origin", origin)
+			c.Header("Access-Control-Allow-Credentials", "true")
+			c.Header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			c.Header("Access-Control-Allow-Headers", "Content-Type")
+		}
+		if c.Request.Method == http.MethodOptions {
+			if c.GetHeader("Origin") != siteOrigin && c.GetHeader("Origin") != localOrigin {
+				c.AbortWithStatus(http.StatusForbidden)
+				return
+			}
+			c.AbortWithStatus(http.StatusNoContent)
+			return
+		}
 	})
 	r.StaticFile("/", "web/dist/index.html")
 	r.Static("/assets", "web/dist/assets")
 	for _, f := range []string{"client.wasm", "worker.js", "wasm_exec.js"} {
 		r.StaticFile("/"+f, "web/dist/"+f)
 	}
+	r.GET("/healthz", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		c.Status(http.StatusNoContent)
+	})
 	api := r.Group("/api", guard)
 	api.POST("/register", register)
 	api.POST("/parameters", parameters)

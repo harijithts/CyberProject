@@ -14,6 +14,10 @@ make run
 
 Open **http://127.0.0.1:8080**. Use that exact address: Gin checks the host and POST origin, so `localhost` is not interchangeable. The first build needs network access to download dependencies.
 
+## Public deployment
+
+The public deployment serves the website from `https://cyberproject.0003600.xyz` and the API from `https://cyberprojectbackend.0003600.xyz`. Both hostnames route through the `cyberprojectbackend` Cloudflare Tunnel to the local Gin process on `127.0.0.1:8080`. The page probes `/healthz` every 30 seconds and shows backend availability; health probes are separate from the HTTP inspector, and Gin has no per-request access logger. Session cookies are Secure and HttpOnly. The tunnel and server must both be running for the public site to work.
+
 `make build` compiles the browser worker, copies the matching Go runtime, installs locked npm dependencies and builds the Svelte site. `make run` also starts Gin, which serves the UI and API together. Stop with Ctrl+C. Restarting clears accounts, pending exchanges and sessions.
 
 ## Demonstration walkthrough

@@ -3,7 +3,12 @@
 
   import { onMount } from "svelte";
   import Inspector from "./Inspector.svelte";
+  const backendBase =
+    location.hostname === "cyberproject.0003600.xyz"
+      ? "https://cyberprojectbackend.0003600.xyz"
+      : location.origin;
   let packets = $state([]);
+  let backendAlive = $state(false);
   let dark = $state(matchMedia("(prefers-color-scheme: dark)").matches);
   try {
     const saved = localStorage.getItem("relay-theme");
@@ -48,7 +53,7 @@
     }
   }
   async function call(path, body) {
-    const url = "/api/" + path;
+    const url = backendBase + "/api/" + path;
     const method = body ? "POST" : "GET";
     const wire = JSON.stringify(body);
     packets.push({
@@ -63,6 +68,7 @@
     try {
       response = await fetch(url, {
         method,
+        credentials: "include",
         headers: body ? { "Content-Type": "application/json" } : {},
         body: wire,
       });
@@ -110,16 +116,31 @@
   async function session() {
     user = await call("session");
   }
-  onMount(async () => {
+  async function checkBackend() {
     try {
-      await session();
-      enrolling = false;
-      message = "Existing session restored.";
-    } catch (e) {
-      if (!e.message.startsWith("Sign-in")) error = e.message;
-    } finally {
-      busy = false;
+      const response = await fetch(backendBase + "/healthz", {
+        cache: "no-store",
+      });
+      backendAlive = response.status === 204;
+    } catch {
+      backendAlive = false;
     }
+  }
+  onMount(() => {
+    checkBackend();
+    const healthTimer = setInterval(checkBackend, 30000);
+    void (async () => {
+      try {
+        await session();
+        enrolling = false;
+        message = "Existing session restored.";
+      } catch (e) {
+        if (!e.message.startsWith("Sign-in")) error = e.message;
+      } finally {
+        busy = false;
+      }
+    })();
+    return () => clearInterval(healthTimer);
   });
   async function authenticate() {
     if (busy) return;
@@ -269,7 +290,10 @@
   </aside>
 </main>
 <Inspector {packets} {busy} clear={() => (packets = [])} />
-<footer>Local demo · Accounts reset when the server restarts.</footer>
+<footer>
+  <span class={{ "health-dot": true, alive: backendAlive }}></span>
+  Backend {backendAlive ? "online" : "unavailable"} · Accounts reset when the server restarts.
+</footer>
 
 <style>
   .theme {
@@ -410,6 +434,18 @@
   footer {
     color: #656078;
     margin: 0 0 25px;
+  }
+  .health-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: #bf3444;
+    vertical-align: 1px;
+  }
+  .health-dot.alive {
+    background: #16836f;
   }
   label {
     font-size: 14px;
