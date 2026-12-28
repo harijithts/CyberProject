@@ -1,5 +1,7 @@
 # Relay · HTTP authentication with SPAKE2+
 
+> **License:** This project’s original materials are licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/). See [`LICENSE`](LICENSE) for the license text. Third-party dependencies remain under their respective licenses.
+
 Relay is a local cybersecurity lab for observing registration, mutual authentication and cookie-based access to a protected HTTP resource. A Svelte interface runs Go in a WebAssembly worker. The Go/Gin server receives a registration record or authentication messages, **not the plaintext password**.
 
 Use disposable credentials. This is a teaching project, not a production authentication service. The [spake2p package guide](spake2p/README.md) documents the supplied variant, algorithms, Go API, binary encodings and tests.

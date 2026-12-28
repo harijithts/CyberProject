@@ -1,7 +1,6 @@
 // Package spake2p - Implimentation of kc-Spake2+
-//Copyright (c) 2026 Harijith T S
+// Copyright (c) 2026 Harijith T S. Licensed under CC BY-NC-SA 4.0.
 //Email : tsharijith@gmail.com
-//All rights reserved.
 //original references:
 //		• Security analysis of SPAKE2+ by Victor Shoup (https://eprint.iacr.org/2020/313.pdf)
 //      • RFC 9383: SPAKE2+, an Augmented Password-Authenticated Key Exchange (PAKE) Protocol
